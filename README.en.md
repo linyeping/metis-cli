@@ -30,7 +30,7 @@ $env:METIS_LLM_MODEL = "your-model"
 $env:METIS_LLM_API_KEY = "your-api-key"
 ```
 
-The CLI also reads non-secret settings from `~/.metis/config.json`, `~/.metis/settings.json`, and `<workspace>/.metis/settings.json`. Desktop API keys currently use Electron `safeStorage`; the standalone CLI will not copy that secret into plaintext while a shared system credential store is being implemented.
+The CLI also reads non-secret settings from `~/.metis/config.json`, `~/.metis/settings.json`, and `<workspace>/.metis/settings.json`. On Windows, desktop and CLI share the current user's Credential Manager entry `Metis/LLM/API-Key`: save the API key once in desktop settings and it is available in the terminal without copying the secret into project files or model context. Environment variables and explicit configuration still take precedence.
 
 ## Run
 
@@ -44,6 +44,20 @@ metis "Inspect this repository" -p --workspace . --permission-mode plan
   --no-desktop
 ```
 
+Every run is recorded in the same `~/.metis/session-state.db` used by desktop. You can inspect, export, and continue the same Chat, Cowork, Code, and CLI sessions from the terminal:
+
+```powershell
+metis sessions list
+metis sessions show <id-or-prefix> --output-format json
+metis sessions export <id-or-prefix> --format markdown --output session.md
+
+metis --resume <id-or-prefix> "Continue this task"
+metis resume <id-or-prefix> "Continue this task"
+metis --continue "Continue the latest session"
+```
+
+Session IDs accept an exact value or unique prefix. A resumed run returns to the stored workspace unless `--workspace` explicitly overrides it.
+
 - `text` renders human-readable replies and tool summaries.
 - `json` emits one final `metis.cli_result.v1` object.
 - `stream-json` emits one existing `metis.agent_event.v1` event per line.
@@ -52,7 +66,7 @@ A headless run never waits for an unavailable approval UI. It emits a redacted e
 
 ## Release provenance
 
-The main Metis repository builds and verifies `metis.exe` on Windows. This repository mirrors only successful `CLI Windows` artifacts from the Metis `main` branch, rechecks SHA256, and creates or updates the corresponding release.
+The main Metis repository builds and verifies `metis.exe` on Windows, including shared credentials and session lifecycle checks. This repository mirrors only successful `CLI Windows` artifacts from the Metis `main` branch, rechecks SHA256, and creates or updates the corresponding release.
 
 ## License
 

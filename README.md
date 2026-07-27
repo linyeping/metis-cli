@@ -1,0 +1,80 @@
+<div align="center">
+
+# Metis CLI
+
+**把 Metis agent runtime 带进终端、脚本与 CI。**
+
+[English](README.en.md) · [下载最新版](https://github.com/linyeping/metis-cli/releases/latest) · [命令契约](docs/command-contract.md) · [Metis 主仓库](https://github.com/linyeping/Metis)
+
+</div>
+
+Metis CLI 是 Metis 的 headless 发行入口。CLI 源码与 agent runtime 继续在 Metis 主仓库共同维护；本仓库保存安装文档、稳定命令契约和经过 Windows CI 验证的单文件发行包，避免复制两套 backend。
+
+## 安装
+
+1. 从 [Latest Release](https://github.com/linyeping/metis-cli/releases/latest) 下载 `metis.exe` 和 `metis.exe.sha256`。
+2. 校验文件：
+
+```powershell
+$expected = ((Get-Content .\metis.exe.sha256) -split '\s+')[0]
+$actual = (Get-FileHash .\metis.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw "SHA256 mismatch" }
+```
+
+3. 把 `metis.exe` 放到固定目录并将该目录加入用户 PATH，例如 `%LOCALAPPDATA%\Programs\Metis CLI`。
+4. 运行 `metis --version` 和 `metis --help`。
+
+`metis.exe` 是 Windows x64 单文件程序，运行时不要求系统安装 Python 或 Node.js。当前发行包尚未代码签名，Windows SmartScreen 可能显示风险提示。
+
+## 配置模型
+
+自动化环境建议使用环境变量注入凭据：
+
+```powershell
+$env:METIS_LLM_BACKEND = "openai"
+$env:METIS_LLM_BASE_URL = "https://api.example.com/v1"
+$env:METIS_LLM_MODEL = "your-model"
+$env:METIS_LLM_API_KEY = "your-api-key"
+```
+
+CLI 也读取 `~/.metis/config.json`、`~/.metis/settings.json` 和 `<workspace>/.metis/settings.json` 的非敏感设置。桌面版当前使用 Electron `safeStorage` 保存 API Key；在统一系统凭据存储落地前，独立 CLI 不会把该密钥复制成明文。
+
+## 使用
+
+```powershell
+# 参数输入，适合人工运行
+metis "检查当前仓库并给出结论" -p --workspace . --permission-mode plan
+
+# stdin + JSONL，适合 CI
+"运行测试并汇总失败" | metis -p `
+  --workspace . `
+  --output-format stream-json `
+  --permission-mode ask `
+  --no-desktop
+
+# 单个机器可读结果
+metis "总结改动" -p --output-format json --no-desktop --no-mcp
+```
+
+输出格式：
+
+- `text`：面向人类的回复与工具摘要。
+- `json`：结束时输出一个 `metis.cli_result.v1` 对象。
+- `stream-json`：每行一个既有 `metis.agent_event.v1` 事件。
+
+非交互任务遇到需要确认的工具动作时不会挂起：CLI 输出脱敏错误并以退出码 `2` 结束。完整参数与退出码见[命令契约](docs/command-contract.md)。
+
+## 发行链路
+
+`linyeping/Metis` 的 Windows CI 构建并验证 `metis.exe`，包括：
+
+- stdin、`text/json/stream-json` 与 JSONL schema。
+- 参数及权限退出码回归。
+- 从源码树外运行，且 probe PATH 中不存在 Python/Node.js。
+- PE 图标、体积、AST 编辑工具链和 SHA256。
+
+本仓库的接收工作流只镜像 Metis `main` 上成功的 `CLI Windows` artifact，再次校验 checksum 后创建或更新 Release。
+
+## 许可证
+
+[PolyForm Noncommercial 1.0.0](LICENSE) © 2026 linyeping。个人与非商用免费；商业用途须获得书面授权。

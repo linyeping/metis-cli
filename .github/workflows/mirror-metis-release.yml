@@ -1,0 +1,143 @@
+name: Mirror verified Metis CLI
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Optional successful CLI Windows run id from linyeping/Metis
+        required: false
+        type: string
+  schedule:
+    - cron: "23 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-metis-cli-release
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_REPOSITORY: linyeping/Metis
+      GH_TOKEN: ${{ secrets.METIS_SOURCE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve latest successful main run
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id='${{ inputs.run_id }}'
+          if [[ -z "$run_id" ]]; then
+            run_id="$(gh run list \
+              --repo "$SOURCE_REPOSITORY" \
+              --workflow cli-windows.yml \
+              --branch main \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId // empty')"
+          fi
+          if [[ -z "$run_id" ]]; then
+            echo "No successful CLI Windows run found on Metis main."
+            exit 0
+          fi
+          run_json="$(gh run view "$run_id" --repo "$SOURCE_REPOSITORY" --json conclusion,headBranch,workflowName)"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.headBranch' <<<"$run_json")" = "main"
+          test "$(jq -r '.workflowName' <<<"$run_json")" = "CLI Windows"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download verified artifact
+        if: steps.source.outputs.run_id != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download '${{ steps.source.outputs.run_id }}' \
+            --repo "$SOURCE_REPOSITORY" \
+            --name metis-cli-release \
+            --dir dist
+
+      - name: Verify provenance and checksum
+        if: steps.source.outputs.run_id != ''
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(jq -r '.schema' dist/release-metadata.json)" = "metis.cli_release.v1"
+          test "$(jq -r '.source_repository' dist/release-metadata.json)" = "$SOURCE_REPOSITORY"
+          test "$(jq -r '.source_ref' dist/release-metadata.json)" = "refs/heads/main"
+          version="$(jq -r '.version' dist/release-metadata.json)"
+          source_sha="$(jq -r '.source_sha' dist/release-metadata.json)"
+          expected_sha="$(jq -r '.sha256' dist/release-metadata.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$source_sha" =~ ^[0-9a-fA-F]{40}$ ]]
+          (
+            cd dist
+            sha256sum --check metis.exe.sha256
+          )
+          actual_sha="$(sha256sum dist/metis.exe | awk '{print $1}')"
+          test "$actual_sha" = "$expected_sha"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "sha256=$actual_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update release
+        if: steps.source.outputs.run_id != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag='${{ steps.metadata.outputs.tag }}'
+          version='${{ steps.metadata.outputs.version }}'
+          source_sha='${{ steps.metadata.outputs.source_sha }}'
+          sha256='${{ steps.metadata.outputs.sha256 }}'
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          cat > "$notes_file" <<EOF
+          Metis CLI ${version} for Windows x64.
+
+          - Source: https://github.com/${SOURCE_REPOSITORY}/commit/${source_sha}
+          - Verified workflow: https://github.com/${SOURCE_REPOSITORY}/actions/runs/${{ steps.source.outputs.run_id }}
+          - SHA256: \`${sha256}\`
+          - Runtime dependencies: no system Python or Node.js required
+
+          The artifact was built on a fresh GitHub-hosted Windows runner, verified outside the source tree with Python and Node absent from PATH, then checksum-verified again in this repository.
+          EOF
+
+          unchanged=false
+          previous="$RUNNER_TEMP/previous"
+          mkdir -p "$previous"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern release-metadata.json --dir "$previous" >/dev/null 2>&1; then
+              previous_sha="$(jq -r '.source_sha // empty' "$previous/release-metadata.json")"
+              previous_hash="$(jq -r '.sha256 // empty' "$previous/release-metadata.json")"
+              if [[ "$previous_sha" = "$source_sha" && "$previous_hash" = "$sha256" ]]; then
+                unchanged=true
+              fi
+            fi
+            if [[ "$unchanged" = false ]]; then
+              gh release upload "$tag" \
+                --repo "$GITHUB_REPOSITORY" \
+                --clobber \
+                dist/metis.exe \
+                dist/metis.exe.sha256 \
+                dist/release-metadata.json
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "Metis CLI $version" --notes-file "$notes_file"
+            fi
+          else
+            gh release create "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target main \
+              --title "Metis CLI $version" \
+              --notes-file "$notes_file" \
+              dist/metis.exe \
+              dist/metis.exe.sha256 \
+              dist/release-metadata.json
+          fi
+          echo "unchanged=$unchanged" >> "$GITHUB_STEP_SUMMARY"

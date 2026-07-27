@@ -58,6 +58,25 @@ metis --continue "Continue the latest session"
 
 Session IDs accept an exact value or unique prefix. A resumed run returns to the stored workspace unless `--workspace` explicitly overrides it.
 
+When Metis desktop is running, the CLI can hand the task to that active runtime and use its model configuration, tool state, warm session, and approval UI:
+
+```powershell
+metis --attach "Inspect this project"
+metis --attach --resume <id-or-prefix> "Continue"
+metis --attach --continue "Continue the latest session"
+```
+
+An attached run waits for approval or rejection in the desktop app instead of immediately exiting with code `2`. The CLI does not scan ports: it discovers the desktop through a random token protected by the current-user ACL, then verifies the PID, instance ID, protocol, and event schema. Because `--attach` uses the desktop runtime configuration, model, permission, policy, tool-toggle, and max-turn overrides are rejected.
+
+The same executable also exposes environment and sandbox diagnostics:
+
+```powershell
+metis doctor --output-format json
+metis doctor --deep
+metis sandbox status --output-format json
+metis sandbox repair
+```
+
 - `text` renders human-readable replies and tool summaries.
 - `json` emits one final `metis.cli_result.v1` object.
 - `stream-json` emits one existing `metis.agent_event.v1` event per line.
@@ -66,7 +85,7 @@ A headless run never waits for an unavailable approval UI. It emits a redacted e
 
 ## Release provenance
 
-The main Metis repository builds and verifies `metis.exe` on Windows, including shared credentials and session lifecycle checks. This repository mirrors only successful `CLI Windows` artifacts from the Metis `main` branch, rechecks SHA256, and creates or updates the corresponding release.
+The main Metis repository builds and verifies `metis.exe` on Windows, including shared credentials, session lifecycle, packaged attach/resume, stale-instance handling, and secret-leak checks. This repository mirrors only successful `CLI Windows` artifacts from the Metis `main` branch, rechecks SHA256, and creates or updates the corresponding release.
 
 ## License
 

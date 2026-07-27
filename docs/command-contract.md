@@ -7,6 +7,7 @@ This document describes the currently shipped headless and session contract. Sou
 ```text
 metis [PROMPT]
   -p, --print
+  --attach
   --output-format text|json|stream-json
   --workspace PATH
   --permission-mode ask|edit|plan|auto_guard|bypass|auto|read_only
@@ -27,6 +28,9 @@ metis resume ID [PROMPT]
 metis sessions list [--limit N] [--archived] [--output-format text|json]
 metis sessions show ID [--output-format text|json]
 metis sessions export ID [--format json|markdown] [--output FILE]
+metis doctor [--deep] [--output-format text|json]
+metis sandbox status [--deep] [--output-format text|json]
+metis sandbox repair [--output-format text|json]
 ```
 
 Prompt input comes from the positional argument or stdin. The CLI runs one headless task and exits; an interactive TUI is not implied by omitting `-p`.
@@ -58,6 +62,18 @@ Machine-readable session schemas are:
 - `metis.cli_session.v1` for `sessions show`.
 - `metis.session_export.v1` for JSON export.
 
+## Desktop attach
+
+`--attach` submits the task to the active production Metis desktop backend. Attached `--resume` and `--continue` are resolved against the desktop session library and preserve the normal `text`, `json`, and `stream-json` output contracts.
+
+Discovery uses `%LOCALAPPDATA%\Metis\runtime\desktop-attach.json`; development uses a separate record. The record is protected for the current Windows user and contains a random token, PID, instance ID, protocol version, and event schema. The CLI does not scan ports and never writes the token to stdout or stderr. A stale or incompatible instance exits `3`.
+
+Attached permission requests wait for the existing desktop approval UI. Because the desktop owns execution policy, `--attach` rejects `--permission-mode`, `--allowed-tools`, `--policy`, provider/model overrides, `--max-turns`, `--no-desktop`, and `--no-mcp` with exit `64`.
+
+## Diagnostics
+
+`doctor` is read-only; `--deep` adds active probes. `sandbox status` is also read-only. `sandbox repair` is the only diagnostic command that may change runtime state and must be invoked explicitly. JSON responses use the shipped versioned diagnostic schemas and redact credentials.
+
 ## Output
 
 `stream-json` reuses `metis.agent_event.v1`; it does not define a second `{v,t,data}` protocol. `json` emits exactly one `metis.cli_result.v1` summary. Runtime diagnostics go to stderr so machine-readable stdout remains valid UTF-8.
@@ -80,4 +96,4 @@ On `permission_request`, the CLI emits the event in `stream-json`, closes the ge
 
 The CLI and desktop release share the Metis product version. Event compatibility is governed by `metis.agent_event.v1`; consumers should ignore unknown additive fields and must not depend on generated `event_id` or timestamps.
 
-TUI, `doctor`, `--attach`, SDK, and cost budgets are future surfaces and are intentionally absent from this contract.
+TUI, SDK, and cost budgets are future surfaces and are intentionally absent from this contract.

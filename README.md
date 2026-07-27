@@ -37,7 +37,7 @@ $env:METIS_LLM_MODEL = "your-model"
 $env:METIS_LLM_API_KEY = "your-api-key"
 ```
 
-CLI 也读取 `~/.metis/config.json`、`~/.metis/settings.json` 和 `<workspace>/.metis/settings.json` 的非敏感设置。桌面版当前使用 Electron `safeStorage` 保存 API Key；在统一系统凭据存储落地前，独立 CLI 不会把该密钥复制成明文。
+CLI 也读取 `~/.metis/config.json`、`~/.metis/settings.json` 和 `<workspace>/.metis/settings.json` 的非敏感设置。在 Windows 上，桌面版与 CLI 共享当前用户的 Credential Manager 凭据 `Metis/LLM/API-Key`：在桌面设置中保存一次 API Key，终端即可使用，不会把密钥复制到项目文件或模型上下文。环境变量和显式配置仍具有更高优先级。
 
 ## 使用
 
@@ -56,6 +56,20 @@ metis "检查当前仓库并给出结论" -p --workspace . --permission-mode pla
 metis "总结改动" -p --output-format json --no-desktop --no-mcp
 ```
 
+每次运行都会写入桌面版共用的 `~/.metis/session-state.db`。因此可以在终端查看、导出或继续来自 Chat、Cowork、Code 和 CLI 的同一批会话：
+
+```powershell
+metis sessions list
+metis sessions show <id-or-prefix> --output-format json
+metis sessions export <id-or-prefix> --format markdown --output session.md
+
+metis --resume <id-or-prefix> "继续这个任务"
+metis resume <id-or-prefix> "继续这个任务"
+metis --continue "继续最近会话"
+```
+
+会话 ID 支持完整值或唯一前缀。续接时默认回到会话原工作区；显式传入 `--workspace` 可覆盖它。
+
 输出格式：
 
 - `text`：面向人类的回复与工具摘要。
@@ -70,6 +84,7 @@ metis "总结改动" -p --output-format json --no-desktop --no-mcp
 
 - stdin、`text/json/stream-json` 与 JSONL schema。
 - 参数及权限退出码回归。
+- 共享系统凭据以及 sessions、resume、continue、export 回归。
 - 从源码树外运行，且 probe PATH 中不存在 Python/Node.js。
 - PE 图标、体积、AST 编辑工具链和 SHA256。
 

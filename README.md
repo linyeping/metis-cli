@@ -70,6 +70,25 @@ metis --continue "继续最近会话"
 
 会话 ID 支持完整值或唯一前缀。续接时默认回到会话原工作区；显式传入 `--workspace` 可覆盖它。
 
+桌面版正在运行时，可以把任务交给当前桌面 runtime，并直接使用桌面的模型配置、工具状态、热会话与权限确认界面：
+
+```powershell
+metis --attach "检查当前项目"
+metis --attach --resume <id-or-prefix> "继续"
+metis --attach --continue "继续最近会话"
+```
+
+attached run 遇到权限请求时会等待桌面端允许或拒绝，不会按独立 headless 模式立即退出 `2`。CLI 不扫描端口；它通过当前用户 ACL 保护的随机令牌发现桌面实例，并校验 PID、实例 ID、协议和事件 schema。`--attach` 使用桌面 runtime 配置，因此不能同时覆盖模型、权限、policy、工具开关或最大轮次。
+
+环境与沙箱诊断也由同一 EXE 提供：
+
+```powershell
+metis doctor --output-format json
+metis doctor --deep
+metis sandbox status --output-format json
+metis sandbox repair
+```
+
 输出格式：
 
 - `text`：面向人类的回复与工具摘要。
@@ -85,6 +104,7 @@ metis --continue "继续最近会话"
 - stdin、`text/json/stream-json` 与 JSONL schema。
 - 参数及权限退出码回归。
 - 共享系统凭据以及 sessions、resume、continue、export 回归。
+- packaged attach/resume、桌面数据目录发现、过期实例与令牌泄漏回归。
 - 从源码树外运行，且 probe PATH 中不存在 Python/Node.js。
 - PE 图标、体积、AST 编辑工具链和 SHA256。
 

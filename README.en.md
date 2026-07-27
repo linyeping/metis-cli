@@ -34,6 +34,18 @@ The CLI also reads non-secret settings from `~/.metis/config.json`, `~/.metis/se
 
 ## Run
 
+Running `metis` in a real terminal opens the multi-turn TUI. A positional prompt becomes its first task. With `--attach`, the TUI reuses the active Metis desktop runtime, model configuration, and approval UI:
+
+```powershell
+metis
+metis "Inspect this repository, then wait for my follow-up"
+metis --attach
+```
+
+The TUI streams replies, tool activity, and todo/plan summaries. Embedded mode confirms sensitive tool actions in the terminal; attached mode waits for approval or rejection in desktop. Built-in commands are `/help`, `/sessions`, `/resume`, `/continue`, `/new`, `/workspace`, `/status`, `/clear`, and `/exit`.
+
+Use `-p` for scripts, CI, or a single result. Stdin, `json`, and `stream-json` always keep the non-interactive contract:
+
 ```powershell
 metis "Inspect this repository" -p --workspace . --permission-mode plan
 
@@ -85,7 +97,7 @@ A headless run never waits for an unavailable approval UI. It emits a redacted e
 
 ## Release provenance
 
-The main Metis repository builds and verifies `metis.exe` on Windows, including shared credentials, session lifecycle, packaged attach/resume, stale-instance handling, and secret-leak checks. This repository mirrors only successful `CLI Windows` artifacts from the Metis `main` branch, rechecks SHA256, and creates or updates the corresponding release.
+The main Metis repository builds and verifies `metis.exe` on Windows, including shared credentials, session lifecycle, interactive TUI behavior, packaged attach/resume, stale-instance handling, and secret-leak checks. This repository mirrors only successful `CLI Windows` artifacts from the Metis `main` branch, rechecks SHA256, and creates or updates the corresponding release.
 
 ## License
 

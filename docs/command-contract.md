@@ -1,6 +1,6 @@
 # Metis CLI command contract
 
-This document describes the currently shipped headless and session contract. Source implementation: [`backend/cli`](https://github.com/linyeping/Metis/tree/main/backend/cli).
+This document describes the currently shipped interactive, headless, and session contract. Source implementation: [`backend/cli`](https://github.com/linyeping/Metis/tree/main/backend/cli).
 
 ## Command surface
 
@@ -30,10 +30,10 @@ metis sessions show ID [--output-format text|json]
 metis sessions export ID [--format json|markdown] [--output FILE]
 metis doctor [--deep] [--output-format text|json]
 metis sandbox status [--deep] [--output-format text|json]
-metis sandbox repair [--output-format text|json]
+metis sandbox repair [--allow-download] [--force] [--output-format text|json]
 ```
 
-Prompt input comes from the positional argument or stdin. The CLI runs one headless task and exits; an interactive TUI is not implied by omitting `-p`.
+On a real TTY with `text` output and without `-p`, the CLI opens the interactive TUI. A positional prompt becomes its first turn. `-p`, piped stdin, `json`, and `stream-json` select one-shot headless execution.
 
 ## Configuration precedence
 
@@ -49,6 +49,26 @@ CLI flags
 `--allowed-tools` can only reduce the exposed tool set. An explicit policy is merged with workspace permissions and does not bypass hard denies.
 
 Desktop and CLI use the same current-user Credential Manager target, `Metis/LLM/API-Key`. The key is never included in diagnostic output, session exports, or model context.
+
+## Interactive TUI
+
+The TUI keeps one process open for multiple turns and streams assistant text, thinking status, tool calls/results, todo updates, and runtime status in the assistant response area. Embedded runs can ask for a one-time terminal approval when a permission event is emitted. `--attach` runs through the active desktop backend and waits for the desktop approval UI instead.
+
+The shipped slash-command surface is:
+
+```text
+/help
+/sessions [N]
+/resume ID
+/continue
+/new
+/workspace PATH
+/status
+/clear
+/exit
+```
+
+`Ctrl-C` cancels the current run but leaves the TUI open; `Ctrl-D`, `/exit`, and `/quit` leave it. Commands not listed above are rejected rather than exposed as placeholders.
 
 ## Sessions
 
@@ -76,7 +96,7 @@ Attached permission requests wait for the existing desktop approval UI. Because 
 
 ## Output
 
-`stream-json` reuses `metis.agent_event.v1`; it does not define a second `{v,t,data}` protocol. `json` emits exactly one `metis.cli_result.v1` summary. Runtime diagnostics go to stderr so machine-readable stdout remains valid UTF-8.
+The TUI is available only with `text` output on a real TTY. `stream-json` reuses `metis.agent_event.v1`; it does not define a second `{v,t,data}` protocol. `json` emits exactly one `metis.cli_result.v1` summary. Runtime diagnostics go to stderr so machine-readable stdout remains valid UTF-8.
 
 ## Exit codes
 
@@ -96,4 +116,4 @@ On `permission_request`, the CLI emits the event in `stream-json`, closes the ge
 
 The CLI and desktop release share the Metis product version. Event compatibility is governed by `metis.agent_event.v1`; consumers should ignore unknown additive fields and must not depend on generated `event_id` or timestamps.
 
-TUI, SDK, and cost budgets are future surfaces and are intentionally absent from this contract.
+The in-process Python SDK is documented in the [Metis source repository](https://github.com/linyeping/Metis/blob/main/docs/python-sdk.md); it reuses the same runtime and event contract but is not a `metis.exe` command surface. Cost-budget flags remain outside this contract.

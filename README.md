@@ -41,8 +41,20 @@ CLI 也读取 `~/.metis/config.json`、`~/.metis/settings.json` 和 `<workspace>
 
 ## 使用
 
+在真实终端中直接运行 `metis` 会进入多轮 TUI；位置参数可作为进入 TUI 后立即执行的第一条任务。加上 `--attach` 时，TUI 会复用正在运行的 Metis 桌面 runtime、模型配置和权限确认界面：
+
 ```powershell
-# 参数输入，适合人工运行
+metis
+metis "先检查当前仓库，再等我继续提问"
+metis --attach
+```
+
+TUI 会流式显示回复、工具活动和 todo/计划摘要。本地 embedded 模式在终端内确认敏感工具动作，attached 模式则等待桌面端允许或拒绝。内置命令包括 `/help`、`/sessions`、`/resume`、`/continue`、`/new`、`/workspace`、`/status`、`/clear` 和 `/exit`。
+
+脚本、CI 或只需单次结果时使用 `-p`；stdin、`json` 和 `stream-json` 也始终走非交互契约：
+
+```powershell
+# 单次文本结果
 metis "检查当前仓库并给出结论" -p --workspace . --permission-mode plan
 
 # stdin + JSONL，适合 CI
@@ -105,6 +117,7 @@ metis sandbox repair
 - 参数及权限退出码回归。
 - 共享系统凭据以及 sessions、resume、continue、export 回归。
 - packaged attach/resume、桌面数据目录发现、过期实例与令牌泄漏回归。
+- interactive TUI 多轮会话、slash commands、工具活动和权限决策回归。
 - 从源码树外运行，且 probe PATH 中不存在 Python/Node.js。
 - PE 图标、体积、AST 编辑工具链和 SHA256。
 

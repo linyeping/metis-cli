@@ -51,6 +51,12 @@ jobs:
           test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
           test "$(jq -r '.headBranch' <<<"$run_json")" = "main"
           test "$(jq -r '.workflowName' <<<"$run_json")" = "CLI Windows"
+          artifact_count="$(gh api "/repos/$SOURCE_REPOSITORY/actions/runs/$run_id/artifacts" \
+            --jq '[.artifacts[] | select(.name == "metis-cli-release" and .expired == false)] | length')"
+          if [[ "$artifact_count" != "1" ]]; then
+            echo "No unexpired metis-cli-release artifact is available for Metis run $run_id; skipping this mirror cycle."
+            exit 0
+          fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Download verified artifact

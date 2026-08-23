@@ -3,12 +3,15 @@ name: Mirror verified Metis CLI
 on:
   workflow_dispatch:
     inputs:
-      run_id:
-        description: Optional successful CLI Windows run id from linyeping/Metis
+      source_tag:
+        description: Source Metis release tag (defaults to cli-latest)
+        default: cli-latest
         required: false
         type: string
   schedule:
-    - cron: "23 * * * *"
+    # Release assets are durable; this is only a low-frequency reconciliation
+    # job, not the source of truth for the binary.
+    - cron: "17 3 * * *"
 
 permissions:
   contents: write
@@ -27,51 +30,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Resolve latest successful main run
+      - name: Resolve canonical source release
         id: source
         shell: bash
         run: |
           set -euo pipefail
-          run_id='${{ inputs.run_id }}'
-          if [[ -z "$run_id" ]]; then
-            run_id="$(gh run list \
-              --repo "$SOURCE_REPOSITORY" \
-              --workflow cli-windows.yml \
-              --branch main \
-              --status success \
-              --limit 1 \
-              --json databaseId \
-              --jq '.[0].databaseId // empty')"
+          tag='${{ inputs.source_tag }}'
+          if [[ -z "$tag" ]]; then
+            tag='${{ github.event.client_payload.source_tag }}'
           fi
-          if [[ -z "$run_id" ]]; then
-            echo "No successful CLI Windows run found on Metis main."
+          if [[ -z "$tag" ]]; then
+            tag='cli-latest'
+          fi
+          if ! gh release view "$tag" --repo "$SOURCE_REPOSITORY" >/dev/null 2>&1; then
+            echo "Source release $tag is not available; skipping this mirror cycle."
             exit 0
           fi
-          run_json="$(gh run view "$run_id" --repo "$SOURCE_REPOSITORY" --json conclusion,headBranch,workflowName)"
-          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
-          test "$(jq -r '.headBranch' <<<"$run_json")" = "main"
-          test "$(jq -r '.workflowName' <<<"$run_json")" = "CLI Windows"
-          artifact_count="$(gh api "/repos/$SOURCE_REPOSITORY/actions/runs/$run_id/artifacts" \
-            --jq '[.artifacts[] | select(.name == "metis-cli-release" and .expired == false)] | length')"
-          if [[ "$artifact_count" != "1" ]]; then
-            echo "No unexpired metis-cli-release artifact is available for Metis run $run_id; skipping this mirror cycle."
+          asset_count="$(gh release view "$tag" --repo "$SOURCE_REPOSITORY" --json assets --jq '[.assets[] | select(.name == "metis.exe" or .name == "metis.exe.sha256" or .name == "release-metadata.json")] | length')"
+          if [[ "$asset_count" != "3" ]]; then
+            echo "Source release $tag does not contain all verified CLI assets; skipping this mirror cycle."
             exit 0
           fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Download verified artifact
-        if: steps.source.outputs.run_id != ''
+      - name: Download verified release assets
+        if: steps.source.outputs.tag != ''
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh run download '${{ steps.source.outputs.run_id }}' \
+          gh release download '${{ steps.source.outputs.tag }}' \
             --repo "$SOURCE_REPOSITORY" \
-            --name metis-cli-release \
+            --pattern 'metis.exe' \
+            --pattern 'metis.exe.sha256' \
+            --pattern 'release-metadata.json' \
             --dir dist
 
       - name: Verify provenance and checksum
-        if: steps.source.outputs.run_id != ''
+        if: steps.source.outputs.tag != ''
         id: metadata
         shell: bash
         run: |
@@ -96,7 +92,7 @@ jobs:
           echo "sha256=$actual_sha" >> "$GITHUB_OUTPUT"
 
       - name: Create or update release
-        if: steps.source.outputs.run_id != ''
+        if: steps.source.outputs.tag != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -109,7 +105,7 @@ jobs:
           Metis CLI ${version} for Windows x64.
 
           - Source: https://github.com/${SOURCE_REPOSITORY}/commit/${source_sha}
-          - Verified workflow: https://github.com/${SOURCE_REPOSITORY}/actions/runs/${{ steps.source.outputs.run_id }}
+          - Verified source release: https://github.com/${SOURCE_REPOSITORY}/releases/tag/${{ steps.source.outputs.tag }}
           - SHA256: \`${sha256}\`
           - Runtime dependencies: no system Python or Node.js required
 
